@@ -2,7 +2,6 @@ from mcp.server.fastmcp import FastMCP
 
 # Crear el servidor MCP
 mcp = FastMCP("Asistente Academico")
-
 # registrar herramientas del servidor MCP
 import servidor.herramientas
 
