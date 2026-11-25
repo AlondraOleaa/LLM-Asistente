@@ -1,0 +1,20 @@
+# Entorno virtual
+.venv/
+
+# Archivos temporales de Python
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Archivos del sistema
+.DS_Store
+
+# Variables de entorno y contraseñas
+.env
+.env.*
+
+# Dependencias y archivos temporales de Node
+node_modules/
+
+# Bases de datos locales
+*.db
