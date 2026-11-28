@@ -1,68 +1,132 @@
-# Asistente académico con MCP y un LLM local
+# Asistente Académico — MCP y LLM local
 
-Asistente de consola que usa un modelo de lenguaje local (Ollama) para decidir
-cuándo invocar herramientas expuestas por un servidor **MCP** propio. Las
-herramientas gestionan **eventos académicos y reservaciones de salones** sobre
-una base SQLite local.
+Asistente de consola que usa un modelo de lenguaje **local** (Ollama) para decidir
+cuándo y con qué parámetros llamar a las herramientas de un servidor **MCP**
+propio. Las herramientas gestionan **eventos académicos y reservaciones de
+salones** sobre una base de datos SQLite.
 
 ```
 usuario -> cliente/chat -> LLM local (Ollama) -> llamada MCP -> herramienta
         -> LLM local -> respuesta al usuario
 ```
 
+El LLM decide qué herramienta usar. No hay reglas `if/else` que reconozcan
+preguntas específicas: el cliente solo le envía las definiciones de las
+herramientas que descubre en el servidor.
+
+## Contenido
+
+1. [Herramientas MCP](#herramientas-mcp)
+2. [Validaciones](#validaciones)
+3. [Requisitos e instalación](#requisitos-e-instalación)
+4. [Configuración](#configuración)
+5. [Ejecución](#ejecución)
+6. [Ejemplo de sesión](#ejemplo-de-sesión)
+7. [Cómo funciona el flujo](#cómo-funciona-el-flujo)
+8. [Interfaz web (opcional)](#interfaz-web-opcional)
+9. [Evidencias](#evidencias)
+10. [Estructura del proyecto](#estructura-del-proyecto)
+
 ## Herramientas MCP
 
-| Herramienta | Qué hace |
+Definidas en [servidor/herramientas.py](servidor/herramientas.py). Cada parámetro
+tiene descripción en su esquema, que es lo que el LLM lee para llenarlo.
+
+| Herramienta | Parámetros | Qué hace |
+|---|---|---|
+| `consultar_salones` | — | Lista los salones con capacidad, ubicación y equipamiento |
+| `consultar_disponibilidad` | `fecha_inicio`, `fecha_fin`, `cantidad_asistentes` | Salones libres y con capacidad suficiente en ese horario |
+| `registrar_evento` | `nombre`, `descripcion`, `responsable`, `cantidad_asistentes` | Crea un evento en estado `pendiente` |
+| `reservar_salon` | `id_evento`, `id_salon`, `fecha_inicio`, `fecha_fin` | Reserva un salón y marca el evento como `confirmado` |
+| `consultar_eventos` | — | Lista los eventos con su reservación activa, si la tienen |
+| `consultar_reservaciones` | — | Reservaciones activas que todavía no han comenzado |
+| `modificar_evento` | `id_evento`, `nombre`, `descripcion`, `responsable`, `cantidad_asistentes` | Edita un evento no cancelado |
+| `cancelar_evento` | `id_evento` | Cancela el evento y su reservación activa |
+
+Las fechas se envían en formato ISO 8601 **con zona horaria**, por ejemplo
+`2026-12-01T10:00:00-07:00`. El sistema trabaja en `America/Mazatlan`.
+
+## Validaciones
+
+Las herramientas rechazan datos incorrectos con un mensaje claro. El cliente se
+lo entrega al LLM como error y este se lo explica al usuario.
+
+| Regla | Mensaje devuelto |
 |---|---|
-| `consultar_salones` | Lista los salones, su capacidad y equipamiento |
-| `consultar_disponibilidad` | Salones libres para un horario y número de asistentes |
-| `registrar_evento` | Crea un evento (queda `pendiente`) |
-| `reservar_salon` | Reserva un salón para un evento y lo marca `confirmado` |
-| `consultar_eventos` | Lista eventos con su reservación activa |
-| `consultar_reservaciones` | Reservaciones activas que aún no han comenzado |
-| `modificar_evento` | Edita nombre, descripción, responsable o asistentes |
-| `cancelar_evento` | Cancela el evento y su reservación activa |
+| Nombre o responsable vacío | `El campo 'nombre del evento' es obligatorio.` |
+| Asistentes no numérico | `El campo 'cantidad de asistentes' debe ser un número entero.` |
+| Asistentes cero o negativo | `El campo 'cantidad de asistentes' debe ser mayor que cero.` |
+| Fecha con formato inválido | `Las fechas deben tener un formato válido.` |
+| Fecha sin zona horaria | `Las fechas deben incluir su zona horaria.` |
+| Inicio en el pasado | `La fecha de inicio no puede ser anterior a la fecha actual.` |
+| Fin no posterior al inicio | `La fecha de finalización debe ser posterior a la de inicio.` |
+| Evento inexistente | `El evento seleccionado no existe.` |
+| Evento cancelado | `No se puede reservar un evento cancelado.` |
+| Evento ya confirmado | `El evento ya tiene una reservación confirmada.` |
+| Salón inexistente o inactivo | `El salón seleccionado no existe.` / `... está inactivo.` |
+| Capacidad insuficiente | `El salón no tiene capacidad suficiente para los asistentes del evento.` |
+| Horario ocupado | `El salón ya tiene una reservación en ese horario.` |
 
-Validaciones (devuelven un error comprensible al LLM): campos obligatorios,
-enteros positivos, fechas ISO 8601 con zona horaria, fecha de inicio no
-pasada, fin posterior al inicio, evento/salón existentes, salón activo,
-capacidad suficiente y empalme de horarios (con transacción `BEGIN IMMEDIATE`).
+`reservar_salon` revisa todo dentro de una transacción `BEGIN IMMEDIATE`, así dos
+reservaciones simultáneas no pueden ocupar el mismo salón y horario.
 
-## Requisitos
+## Requisitos e instalación
 
-- Python 3.11 o superior
-- [Ollama](https://ollama.com) instalado y en ejecución
-- (Opcional) Node.js, solo para el frontend Vue
-
-## Instalación
+- Python 3.10 o superior (probado con 3.14)
+- [Ollama](https://ollama.com) instalado
+- Node.js, solo si quieres la interfaz web opcional
 
 ```bash
+git clone https://github.com/AlondraOleaa/LLM-Asistente.git
+cd LLM-Asistente
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-Crear la base de datos con los datos de prueba (salones y eventos):
-
-```bash
-python -m baseDatos.datos_iniciales
-```
-
-Descargar el modelo local:
+Descargar el modelo local (el modelo debe soportar *tool calling*):
 
 ```bash
 ollama pull qwen3:4b
 ```
 
-## Configuración
-
-La dirección del servidor MCP, la URL de Ollama y el modelo **no están fijos en
-el código**. Se leen en [configuracion.py](configuracion.py) en este orden
-(el último gana): valores por defecto, archivo `config.json`, variables de
-entorno.
+Crear la base de datos con los 5 salones y algunos eventos de ejemplo.
+**Ejecútalo una sola vez**: los eventos se vuelven a insertar si repites el
+comando. Para empezar de cero, borra `datos/asistente_academico.db` y vuelve a
+ejecutarlo.
 
 ```bash
-cp config.example.json config.json   # y edita lo que necesites
+python -m baseDatos.datos_iniciales
+```
+
+Salones de prueba: `Aula EB01` (40), `Aula EB02` (40), `Aula EC01` (30),
+`Aula CC01` (25) y `Aula CCDM` (28 personas).
+
+## Configuración
+
+La dirección del servidor MCP, la URL de Ollama y el nombre del modelo **no están
+fijos en el código**. Se resuelven en [configuracion.py](configuracion.py), y el
+último origen de la lista gana:
+
+| Prioridad | Origen |
+|---|---|
+| 1 (menor) | Valores por defecto del código |
+| 2 | Archivo `config.json` (o el indicado en `ASISTENTE_CONFIG`) |
+| 3 (mayor) | Variables de entorno |
+
+| Clave en `config.json` | Variable de entorno | Valor por defecto |
+|---|---|---|
+| `mcp.scheme` | `MCP_SCHEME` | `http` |
+| `mcp.host` | `MCP_HOST` | `127.0.0.1` |
+| `mcp.port` | `MCP_PORT` | `8000` |
+| `mcp.path` | `MCP_PATH` | `/mcp` |
+| `llm.baseUrl` | `LLM_BASE_URL` | `http://localhost:11434` |
+| `llm.model` | `LLM_MODEL` | `qwen3:4b` |
+
+Para personalizar, copia la plantilla y edítala ([config.example.json](config.example.json)):
+
+```bash
+cp config.example.json config.json
 ```
 
 ```json
@@ -72,43 +136,56 @@ cp config.example.json config.json   # y edita lo que necesites
 }
 ```
 
-También puedes usar variables de entorno (ver [.env.example](.env.example)):
-`MCP_SCHEME`, `MCP_HOST`, `MCP_PORT`, `MCP_PATH`, `LLM_BASE_URL`, `LLM_MODEL`.
-Para usar otro archivo de configuración: `ASISTENTE_CONFIG=ruta/config.json`.
-
-Ejemplo, cambiar puerto y modelo sin editar nada:
+`config.json` no se sube al repositorio. Las variables de entorno se pasan al
+ejecutar o con `export`; el archivo [.env.example](.env.example) solo lista sus
+nombres y **no se carga automáticamente**:
 
 ```bash
 MCP_PORT=9000 LLM_MODEL=qwen2.5:7b python -m servidor.principal
 ```
 
-El servidor y el cliente deben usar la misma configuración.
+El servidor y el cliente leen la misma configuración, así que deben ejecutarse
+con los mismos valores.
 
 ## Ejecución
 
-1. Iniciar Ollama (si no está corriendo): `ollama serve`
-2. Iniciar el servidor MCP (terminal 1):
+Se usan dos terminales, ambas con el entorno virtual activado
+(`source .venv/bin/activate`).
 
-   ```bash
-   python -m servidor.principal
-   ```
+**1. Iniciar Ollama** (si no está corriendo): `ollama serve`
 
-   Imprime `Servidor MCP escuchando en http://127.0.0.1:8000/mcp`.
+**2. Terminal 1 — servidor MCP:**
 
-3. Iniciar el chat (terminal 2):
+```bash
+python -m servidor.principal
+```
 
-   ```bash
-   python -m cliente.principal
-   ```
+Muestra la URL en la que escucha, por ejemplo `URL MCP: http://127.0.0.1:8000/mcp`.
+Para comprobar que responde, abre `http://127.0.0.1:8000/` en el navegador
+(muestra un mensaje de servicio activo) o ejecuta una petición MCP real:
 
-   Al arrancar muestra la configuración efectiva (modelo, URL del LLM y URL del
-   MCP) y las herramientas descubiertas con `list_tools`. Para cada consulta
-   muestra qué herramienta pidió el LLM, sus argumentos y el resultado MCP antes
-   de la respuesta final. Escribe `salir` para terminar; el historial se
-   conserva durante toda la sesión, y para empezar una conversación nueva basta
-   con reiniciar el cliente.
+```bash
+curl -i -X POST http://127.0.0.1:8000/mcp -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"prueba","version":"1.0"}}}'
+```
 
-### Ejemplo de salida
+Debe responder `HTTP/1.1 200 OK` con `"serverInfo":{"name":"Asistente Academico"...}`.
+Abrir `/mcp` directamente en el navegador devuelve `406 Not Acceptable`: es lo
+esperado, porque un navegador no habla el protocolo MCP.
+
+**3. Terminal 2 — chat:**
+
+```bash
+python -m cliente.principal
+```
+
+Al iniciar, el chat muestra la configuración efectiva y las herramientas
+descubiertas. Escribe tus consultas en español; puedes hacer varias en la misma
+sesión y el historial se conserva. Escribe `salir` para terminar. Para empezar
+una **conversación nueva**, sal y vuelve a ejecutar el comando.
+
+## Ejemplo de sesión
+
+Salida real, abreviada donde aparece `[...]`:
 
 ```
 Configuración efectiva
@@ -118,7 +195,9 @@ Servidor MCP: http://127.0.0.1:8000/mcp
 
 Herramientas MCP descubiertas:
 - consultar_salones: Consulta los salones registrados en el sistema
-...
+- registrar_evento: Registra un nuevo evento académico en el sistema.
+[...]
+
 Tú: ¿Qué salones tienen capacidad para 35 personas?
 
 [LLM] Enviando conversación y herramientas al modelo...
@@ -128,64 +207,82 @@ Tú: ¿Qué salones tienen capacidad para 35 personas?
 Herramienta: consultar_salones
 Argumentos: {}
 Estado: correcto
-Resultado MCP: [...]
+Resultado MCP: {"id_salon": 1, "nombre": "Aula EB01", "capacidad": 40, [...]}
 -------------------
 
 [LLM] Enviando el resultado de la herramienta al modelo...
-Asistente: ...
+
+Asistente: Los salones que tienen capacidad para 35 personas son "Aula EB01"
+y "Aula EB02", ambos con una capacidad máxima de 40 personas.
 ```
 
-## Flujo implementado
+Cada consulta muestra el nombre de la herramienta, los argumentos que decidió el
+LLM, el estado y el resultado de la llamada MCP real, antes de la respuesta final.
 
-Todo está en [cliente/conversacion.py](cliente/conversacion.py):
+## Cómo funciona el flujo
 
-1. Se conecta al servidor MCP y descubre las herramientas (`list_tools`).
-2. Envía al LLM la conversación y las herramientas (formato Ollama `/api/chat`).
-3. El LLM responde con `tool_calls` (decide él qué herramienta y con qué
-   argumentos; no hay reglas `if/else` por pregunta).
-4. El cliente invoca la herramienta real con `call_tool` y muestra nombre,
+Está implementado en `responder()` de [cliente/conversacion.py](cliente/conversacion.py):
+
+1. **Descubrimiento:** el cliente se conecta al servidor MCP y llama a
+   `list_tools` al iniciar.
+2. **Primera llamada al LLM:** envía el historial y las herramientas en el
+   formato de Ollama (`/api/chat`).
+3. **Solicitud del modelo:** el LLM responde con `tool_calls` indicando
+   herramienta y argumentos.
+4. **Llamada MCP real:** el cliente ejecuta `call_tool` y muestra nombre,
    argumentos y resultado.
-5. Agrega el resultado al historial como mensaje `role: "tool"`.
-6. Vuelve a consultar al LLM; el ciclo se repite hasta que responde sin
-   `tool_calls`.
+5. **Mensaje `tool`:** agrega el resultado al historial con `role: "tool"`,
+   marcado como éxito o como error.
+6. **Segunda llamada al LLM:** el modelo interpreta el resultado y responde. Si
+   pide más herramientas, se repite desde el paso 3 hasta recibir una respuesta
+   sin `tool_calls`.
 
-Si una herramienta falla (por ejemplo, una validación), el cliente se lo pasa al
-LLM como error para que se lo explique al usuario sin inventar éxito.
+## Interfaz web (opcional)
 
-## Pruebas
-
-Las pruebas de herramientas y validaciones usan una base temporal. La prueba
-`prueba_cliente_mcp.py` necesita el servidor MCP corriendo.
-
-```bash
-pytest
-```
-
-## Frontend web (opcional)
-
-Además de la consola hay una interfaz Vue que consume una API FastAPI
-([servidor/api.py](servidor/api.py)) que reutiliza el mismo cliente:
+Además del chat de consola hay una interfaz Vue que usa el mismo asistente a
+través de una API FastAPI ([servidor/api.py](servidor/api.py)). Con el servidor
+MCP y Ollama activos, en dos terminales más:
 
 ```bash
-uvicorn servidor.api:app --reload --port 8001   # con el servidor MCP activo
-cd frontend-asistente && npm install && npm run dev
+uvicorn servidor.api:app --reload --port 8001
 ```
+
+```bash
+cd frontend-asistente
+npm install
+npm run dev
+```
+
+Abre `http://localhost:5173`. El frontend espera la API en el puerto 8001.
 
 ## Evidencias
 
-Las capturas o transcripciones solicitadas (servidor iniciado, configuración
-mostrada, herramientas descubiertas, conversación con llamada MCP y un caso de
-validación) están en la carpeta `evidencias/`.
+Las evidencias solicitadas se entregan en el documento PDF adjunto:
 
-## Estructura
+1. Servidor MCP iniciado y accesible en su URL.
+2. Cliente mostrando el modelo, la URL del LLM y la URL del servidor MCP.
+3. Descubrimiento de herramientas MCP.
+4. Conversación en la que el modelo solicita una herramienta, el cliente hace la
+   llamada MCP y el modelo responde con base en el resultado.
+5. Caso de validación o error controlado.
+
+## Estructura del proyecto
 
 ```
 configuracion.py        Configuración (archivo JSON + variables de entorno)
 config.example.json     Plantilla de configuración
-.env.example            Plantilla de variables de entorno
-servidor/               Servidor MCP (herramientas, validaciones) y API web
-cliente/                Cliente MCP, cliente Ollama y chat de consola
+.env.example            Nombres de las variables de entorno
+servidor/
+  principal.py          Servidor MCP (transporte HTTP)
+  herramientas.py       Herramientas MCP
+  validaciones.py       Reglas de validación
+  api.py                API FastAPI para la interfaz web
+cliente/
+  cliente_mcp.py        Conexión al servidor MCP
+  cliente_ollama.py     Conexión al LLM local
+  conversacion.py       Ciclo LLM <-> herramientas y chat de consola
+  principal.py          Punto de entrada del chat
 baseDatos/              Estructura SQL, conexión y datos iniciales
-pruebas/                Pruebas con pytest
+datos/                  Base de datos SQLite (se genera localmente)
 frontend-asistente/     Interfaz Vue (opcional)
 ```
