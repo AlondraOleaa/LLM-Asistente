@@ -2,7 +2,6 @@ import json
 from datetime import datetime
 from baseDatos.conexion import inicializar_base_datos, obtener_conexion, RUTA_SQL
 #Salones iniciales, columnas: nombre, capacidad, ubicacion, equipamiento
-
 SALONES_INICIALES = [
     (
         "Aula EB01",
@@ -36,7 +35,6 @@ SALONES_INICIALES = [
     )
 ]
 
-
 def insertar_salones():
     # Asegurar que la base de datos y las tablas existan
     inicializar_base_datos()
@@ -54,15 +52,12 @@ def insertar_salones():
                     capacidad,
                     ubicacion,
                     json.dumps(equipamiento, ensure_ascii=False)
-                    
                 )
                 for nombre, capacidad, ubicacion, equipamiento
                 in SALONES_INICIALES
             ]
         )
-
         print(f"Se agregaron {cursor.rowcount} salones nuevos.")
-
 
 def consultar_salones():
     with obtener_conexion() as conexion:
@@ -72,11 +67,8 @@ def consultar_salones():
             SELECT id_salon, nombre, capacidad, ubicacion, equipamiento
             FROM salones
         """)
-
         salones = cursor.fetchall()
-
         print("\n--- SALONES REGISTRADOS ---")
-
         for salon in salones:
             print(f"\nID: {salon[0]}")
             print(f"Nombre: {salon[1]}")
@@ -86,16 +78,13 @@ def consultar_salones():
 
 
 from datetime import datetime
-
 # eventos columnas: nombre, descripcion, responsable, cantidad_asistentes, estado, fecha_creacion
 def insertar_eventos():
     with obtener_conexion() as conexion:
         cursor = conexion.cursor()
-
         fecha_actual = datetime.now().astimezone().isoformat(
             timespec="seconds"
         )
-
         eventos = [
             (
                 "Conferencia de Inteligencia Artificial",
@@ -143,11 +132,8 @@ def consultar_eventos():
                    cantidad_asistentes, estado
             FROM eventos
         """)
-
         eventos = cursor.fetchall()
-
         print("\n--- EVENTOS REGISTRADOS ---")
-
         for evento in eventos:
             print(f"\nID: {evento[0]}")
             print(f"Nombre: {evento[1]}")

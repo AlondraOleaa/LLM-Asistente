@@ -20,7 +20,6 @@ def convertir_herramientas(herramientas):
             }
         })
     return herramientas_ollama
-
 def iniciar_conversacion():
 
     mensajes = [
@@ -73,7 +72,7 @@ def iniciar_conversacion():
         - Si el usuario pregunta por los detalles de un evento específico, utiliza consultar_eventos.
         - No confundas los eventos registrados con las reservaciones futuras. Un evento puede existir sin tener una reservación asignada.
         - Nunca inventes información ni fechas. Utiliza los resultados obtenidos mediante las herramientas.
-
+        
         Responde siempre en español.
         """
     }
@@ -191,7 +190,6 @@ async def conversar():
 
         print("\nAsistente académico iniciado.")
         print("Escribe 'salir' para terminar.\n")
-
         while True:
             mensaje_usuario = input("Tú: ")
             if mensaje_usuario.lower() == "salir":

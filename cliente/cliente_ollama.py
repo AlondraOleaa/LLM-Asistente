@@ -11,5 +11,4 @@ def consultar_modelo(mensajes, herramientas=None):
         messages=mensajes,
         tools=herramientas
     )
-
     return respuesta

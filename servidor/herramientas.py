@@ -28,7 +28,6 @@ FechaFin = Annotated[str, Field(
     description="Fecha y hora de fin en formato ISO 8601 con zona "
                 "horaria; debe ser posterior al inicio.")]
 
-
 @mcp.tool()
 # el mcp.tool() registra que la función es una herramienta MCP
 def consultar_salones() -> list[dict] | str:
@@ -44,12 +43,9 @@ def consultar_salones() -> list[dict] | str:
             ORDER BY id_salon
             """
         ).fetchall()
-
     if not salones:
         return "No hay salones registrados en el sistema."
-
     resultado = []
-
     for salon in salones:
         resultado.append({
             "id_salon": salon[0],
@@ -59,9 +55,7 @@ def consultar_salones() -> list[dict] | str:
             "equipamiento": salon[4],
             "activo": bool(salon[5])
         })
-
     return resultado
-
 
 
 @mcp.tool()
@@ -74,7 +68,6 @@ def registrar_evento(
     """
     Registra un nuevo evento académico en el sistema.
     """
-
     # Validar los datos recibidos
     datos = validar_datos_evento(
         nombre,
@@ -87,7 +80,6 @@ def registrar_evento(
     fecha_creacion = datetime.now(
         ZoneInfo("America/Mazatlan")
     ).isoformat()
-
     # Guardar el evento en la base de datos
     with obtener_conexion() as conexion:
         cursor = conexion.execute(
@@ -109,17 +101,13 @@ def registrar_evento(
                 fecha_creacion
             )
         )
-
         id_evento = cursor.lastrowid
-
     return {
         "mensaje": "Evento registrado correctamente.",
         "id_evento": id_evento,
         "nombre": datos["nombre"],
         "estado": "pendiente"
     }
-
-
 
 
 @mcp.tool()
@@ -132,15 +120,12 @@ def reservar_salon(
     """
     Reserva un salón para un evento académico.
     """
-
     # Validar y normalizar las fechas
     fechas = validar_fechas_reservacion(fecha_inicio, fecha_fin)
 
     with obtener_conexion() as conexion:
-
         # Iniciar una transacción que bloquea otras escrituras
         conexion.execute("BEGIN IMMEDIATE")
-
         # 1. Verificar que el evento exista
         evento = conexion.execute(
             """
@@ -150,10 +135,8 @@ def reservar_salon(
             """,
             (id_evento,)
         ).fetchone()
-
         if evento is None:
             raise ValueError("El evento seleccionado no existe.")
-
         cantidad_asistentes, estado = evento
 
         if estado == "cancelado":
@@ -163,7 +146,6 @@ def reservar_salon(
             raise ValueError(
                 "El evento ya tiene una reservación confirmada."
             )
-
         # 2. Verificar que el salón exista y esté activo
         salon = conexion.execute(
             """
@@ -173,12 +155,10 @@ def reservar_salon(
             """,
             (id_salon,)
         ).fetchone()
-
         if salon is None:
             raise ValueError("El salón seleccionado no existe.")
 
         nombre_salon, capacidad, activo = salon
-
         if not activo:
             raise ValueError("El salón seleccionado está inactivo.")
 
@@ -186,7 +166,6 @@ def reservar_salon(
             raise ValueError(
                 "El salón no tiene capacidad suficiente para los asistentes del evento."
             )
-
         # 3. Comprobar disponibilidad dentro de la misma transacción
         reservaciones = conexion.execute(
             """
@@ -203,17 +182,14 @@ def reservar_salon(
                 fechas["fecha_inicio"]
             )
         ).fetchone()[0]
-
         if reservaciones > 0:
             raise ValueError(
                 "El salón ya tiene una reservación en ese horario."
             )
-
         # 4. Registrar la reservación
         fecha_creacion = datetime.now(
             ZoneInfo("America/Mazatlan")
         ).isoformat()
-
         cursor = conexion.execute(
             """
             INSERT INTO reservaciones (
@@ -230,9 +206,7 @@ def reservar_salon(
                 fecha_creacion
             )
         )
-
         id_reservacion = cursor.lastrowid
-
         # 5. Cambiar el estado del evento a confirmado
         conexion.execute(
             """
@@ -242,7 +216,6 @@ def reservar_salon(
             """,
             (id_evento,)
         )
-
     # La transacción se confirma al salir correctamente del bloque
     return {
         "mensaje": "Reservación realizada correctamente.",
@@ -253,7 +226,6 @@ def reservar_salon(
         "fecha_fin": fechas["fecha_fin"],
         "estado": "activa"
     }
-
 
 # Aqui necesitamos relacionar las tres tablas
 @mcp.tool()
@@ -290,9 +262,7 @@ def consultar_eventos() -> list[dict] | str:
 
     if not eventos:
         return "No hay eventos registrados en el sistema."
-
     resultado = []
-
     for evento in eventos:
         resultado.append({
             "id_evento": evento[0],
@@ -310,9 +280,7 @@ def consultar_eventos() -> list[dict] | str:
                 "estado": evento[11]
             } if evento[7] is not None else None
         })
-
     return resultado
-
 
 @mcp.tool()
 def consultar_reservaciones() -> list[dict] | str:
@@ -320,10 +288,8 @@ def consultar_reservaciones() -> list[dict] | str:
     Consulta las reservaciones activas cuya fecha de inicio
     todavía no ha pasado.
     """
-
     # Obtener la fecha y hora actual de Mazatlán
     ahora = datetime.now(ZoneInfo("America/Mazatlan"))
-
     with obtener_conexion() as conexion:
         reservaciones = conexion.execute(
             """
@@ -346,12 +312,9 @@ def consultar_reservaciones() -> list[dict] | str:
             """,
             (ahora.isoformat(),)
         ).fetchall()
-
     if not reservaciones:
         return "No tienes reservaciones futuras activas."
-
     resultado = []
-
     for reservacion in reservaciones:
         resultado.append({
             "id_reservacion": reservacion[0],
@@ -362,7 +325,6 @@ def consultar_reservaciones() -> list[dict] | str:
             "fecha_fin": reservacion[5],
             "estado": reservacion[6]
         })
-
     return resultado
 
 @mcp.tool()
@@ -376,15 +338,13 @@ def modificar_evento(
     """
     Modifica la información de un evento académico.
     """
-
     # Validar los nuevos datos
     datos = validar_datos_evento(
         nombre,
         descripcion,
         responsable,
         cantidad_asistentes
-    )
-
+    )  
     with obtener_conexion() as conexion:
         # Buscar el evento
         evento = conexion.execute(
@@ -453,7 +413,6 @@ def modificar_evento(
         "cantidad_asistentes": datos["cantidad_asistentes"]
     }
 
-
 @mcp.tool()
 def cancelar_evento(id_evento: IdEvento) -> dict:
     """
@@ -521,19 +480,16 @@ def consultar_disponibilidad(
     Consulta los salones disponibles para una fecha,
     horario y cantidad de asistentes determinados.
     """
-
     # Validar las fechas
     fechas = validar_fechas_reservacion(
         fecha_inicio,
         fecha_fin
     )
-
     # Validar la cantidad de asistentes
     cantidad_asistentes = validar_entero_positivo(
         cantidad_asistentes,
         "cantidad de asistentes"
     )
-
     with obtener_conexion() as conexion:
         # Consultar salones activos con capacidad suficiente
         salones = conexion.execute(
@@ -563,7 +519,6 @@ def consultar_disponibilidad(
                 fechas["fecha_inicio"]
             )
         ).fetchall()
-
     if not salones:
         return {
             "mensaje": (
@@ -572,9 +527,7 @@ def consultar_disponibilidad(
             ),
             "salones_disponibles": []
         }
-
     resultado = []
-
     for salon in salones:
         resultado.append({
             "id_salon": salon[0],
@@ -583,7 +536,6 @@ def consultar_disponibilidad(
             "ubicacion": salon[3],
             "equipamiento": salon[4]
         })
-
     return {
         "mensaje": "Se encontraron salones disponibles.",
         "fecha_inicio": fechas["fecha_inicio"],

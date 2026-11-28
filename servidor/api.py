@@ -13,15 +13,12 @@ from cliente.conversacion import (
     procesar_mensaje
 )
 
-
 # Crear la aplicación FastAPI
 app = FastAPI(
     title="API del Asistente Académico",
     description="API para gestionar eventos y reservaciones académicas.",
     version="1.0.0"
 )
-
-
 # Permitir la comunicación con Vue
 app.add_middleware(
     CORSMiddleware,
@@ -32,11 +29,11 @@ app.add_middleware(
 )
 # Almacenar los historiales de conversación
 conversaciones = {}
-
 # Estructura de los mensajes recibidos
 class MensajeChat(BaseModel):
     mensaje: str
     conversacion_id: str | None = None
+
 
 # Ruta principal
 @app.get("/")
@@ -44,7 +41,6 @@ def inicio():
     return {
         "mensaje": "API del Asistente Académico funcionando."
     }
-    
 # Consultar los salones registrados
 @app.get("/api/salones")
 def consultar_salones_api():
@@ -59,7 +55,6 @@ def consultar_salones_api():
             """).fetchall()
 
         salones = []
-
         for salon in resultados:
             salones.append({
                 "id_salon": salon["id_salon"],
@@ -70,9 +65,7 @@ def consultar_salones_api():
                     if salon["equipamiento"] else [],
                 "activo": bool(salon["activo"])
             })
-
         return salones
-
     except Exception as error:
         raise HTTPException(
             status_code=500,
@@ -87,8 +80,7 @@ async def enviar_mensaje(datos: MensajeChat):
         conversacion_id = datos.conversacion_id
         if not conversacion_id or conversacion_id not in conversaciones:
             conversacion_id = str(uuid4())
-            conversaciones[conversacion_id] = iniciar_conversacion()
-        
+            conversaciones[conversacion_id] = iniciar_conversacion()   
         # Procesar el mensaje con Ollama y MCP
         respuesta, mensajes, depuracion = await procesar_mensaje(
             datos.mensaje,
@@ -115,7 +107,6 @@ def consultar_eventos_api():
     try:
         with obtener_conexion() as conexion:
             conexion.row_factory = sqlite3.Row
-
             resultados = conexion.execute("""
                 SELECT
                     e.id_evento,
@@ -135,9 +126,7 @@ def consultar_eventos_api():
                     ON r.id_salon = s.id_salon
                 ORDER BY e.id_evento DESC
             """).fetchall()
-
         eventos = []
-
         for evento in resultados:
             eventos.append({
                 "id_evento": evento["id_evento"],
@@ -151,16 +140,13 @@ def consultar_eventos_api():
                 "fecha_fin": evento["fecha_fin"],
                 "estado_reservacion": evento["estado_reservacion"]
             })
-
         return eventos
-
     except Exception as error:
         raise HTTPException(
             status_code=500,
             detail=f"Error al consultar los eventos: {str(error)}"
         )
-
-
+        
 # Consultar las reservaciones registradas
 @app.get("/api/reservaciones")
 def consultar_reservaciones_api():
@@ -185,9 +171,7 @@ def consultar_reservaciones_api():
                     ON r.id_salon = s.id_salon
                 ORDER BY r.fecha_inicio DESC
             """).fetchall()
-
         reservaciones = []
-
         for reservacion in resultados:
             reservaciones.append({
                 "id_reservacion": reservacion["id_reservacion"],
@@ -199,9 +183,7 @@ def consultar_reservaciones_api():
                 "fecha_fin": reservacion["fecha_fin"],
                 "estado": reservacion["estado"]
             })
-
         return reservaciones
-
     except Exception as error:
         raise HTTPException(
             status_code=500,
