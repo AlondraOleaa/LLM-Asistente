@@ -1,18 +1,37 @@
 from servidor.principal import mcp
 from baseDatos.conexion import obtener_conexion
 from datetime import datetime
+from typing import Annotated
+from pydantic import Field
 from zoneinfo import ZoneInfo
 from servidor.validaciones import validar_datos_evento, validar_entero_positivo
-from servidor.validaciones import (
-    validar_fechas_reservacion,
-    validar_disponibilidad_salon,
-    validar_salon
-)
+from servidor.validaciones import validar_fechas_reservacion
+
+
+# Tipos con descripción: aparecen en el esquema de parámetros que ve el LLM
+IdEvento = Annotated[int, Field(
+    description="Identificador numérico del evento (id_evento).")]
+IdSalon = Annotated[int, Field(
+    description="Identificador numérico del salón (id_salon).")]
+Nombre = Annotated[str, Field(
+    description="Nombre del evento, por ejemplo 'Congreso de Ingeniería'.")]
+Descripcion = Annotated[str, Field(
+    description="Descripción breve del evento. Puede ir vacía.")]
+Responsable = Annotated[str, Field(
+    description="Nombre de la persona responsable del evento.")]
+Asistentes = Annotated[int, Field(
+    description="Cantidad de asistentes esperados (entero mayor que cero).")]
+FechaInicio = Annotated[str, Field(
+    description="Fecha y hora de inicio en formato ISO 8601 con zona "
+                "horaria, por ejemplo 2026-12-01T10:00:00-07:00.")]
+FechaFin = Annotated[str, Field(
+    description="Fecha y hora de fin en formato ISO 8601 con zona "
+                "horaria; debe ser posterior al inicio.")]
 
 
 @mcp.tool()
 # el mcp.tool() registra que la función es una herramienta MCP
-def consultar_salones() -> list[dict]:
+def consultar_salones() -> list[dict] | str:
     """Consulta los salones registrados en el sistema
     y devuelve su información."""
 
@@ -46,7 +65,12 @@ def consultar_salones() -> list[dict]:
 
 
 @mcp.tool()
-def registrar_evento(nombre: str, descripcion: str, responsable: str, cantidad_asistentes: int) -> dict:
+def registrar_evento(
+    nombre: Nombre,
+    descripcion: Descripcion,
+    responsable: Responsable,
+    cantidad_asistentes: Asistentes
+) -> dict:
     """
     Registra un nuevo evento académico en el sistema.
     """
@@ -99,7 +123,12 @@ def registrar_evento(nombre: str, descripcion: str, responsable: str, cantidad_a
 
 
 @mcp.tool()
-def reservar_salon(id_evento: int, id_salon: int, fecha_inicio: str, fecha_fin: str) -> dict:
+def reservar_salon(
+    id_evento: IdEvento,
+    id_salon: IdSalon,
+    fecha_inicio: FechaInicio,
+    fecha_fin: FechaFin
+) -> dict:
     """
     Reserva un salón para un evento académico.
     """
@@ -228,7 +257,7 @@ def reservar_salon(id_evento: int, id_salon: int, fecha_inicio: str, fecha_fin: 
 
 # Aqui necesitamos relacionar las tres tablas
 @mcp.tool()
-def consultar_eventos() -> list[dict]:
+def consultar_eventos() -> list[dict] | str:
     """
     Consulta los eventos registrados y sus reservaciones.
     """
@@ -286,7 +315,7 @@ def consultar_eventos() -> list[dict]:
 
 
 @mcp.tool()
-def consultar_reservaciones() -> list[dict]:
+def consultar_reservaciones() -> list[dict] | str:
     """
     Consulta las reservaciones activas cuya fecha de inicio
     todavía no ha pasado.
@@ -338,11 +367,11 @@ def consultar_reservaciones() -> list[dict]:
 
 @mcp.tool()
 def modificar_evento(
-    id_evento: int,
-    nombre: str,
-    descripcion: str,
-    responsable: str,
-    cantidad_asistentes: int
+    id_evento: IdEvento,
+    nombre: Nombre,
+    descripcion: Descripcion,
+    responsable: Responsable,
+    cantidad_asistentes: Asistentes
 ) -> dict:
     """
     Modifica la información de un evento académico.
@@ -426,7 +455,7 @@ def modificar_evento(
 
 
 @mcp.tool()
-def cancelar_evento(id_evento: int) -> dict:
+def cancelar_evento(id_evento: IdEvento) -> dict:
     """
     Cancela un evento académico y su reservación activa, si existe.
     """
@@ -484,9 +513,10 @@ def cancelar_evento(id_evento: int) -> dict:
 
 @mcp.tool()
 def consultar_disponibilidad(
-    fecha_inicio: str,
-    fecha_fin: str,
-    cantidad_asistentes: int) -> dict:
+    fecha_inicio: FechaInicio,
+    fecha_fin: FechaFin,
+    cantidad_asistentes: Asistentes
+) -> dict:
     """
     Consulta los salones disponibles para una fecha,
     horario y cantidad de asistentes determinados.

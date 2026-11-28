@@ -12,6 +12,10 @@ __pycache__/
 # Variables de entorno y contraseñas
 .env
 .env.*
+!.env.example
+
+# Configuración local (usa config.example.json como plantilla)
+config.json
 
 # Dependencias y archivos temporales de Node
 node_modules/

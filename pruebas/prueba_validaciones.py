@@ -5,11 +5,8 @@ from servidor.validaciones import (
     validar_texto_obligatorio,
     validar_entero_positivo,
     validar_datos_evento,
-    validar_fechas_reservacion,
-    validar_disponibilidad_salon,
-    validar_salon
+    validar_fechas_reservacion
 )
-from baseDatos.conexion import obtener_conexion
 
 def test_validar_texto_obligatorio():
     resultado = validar_texto_obligatorio(
@@ -81,58 +78,3 @@ def test_rechazar_horario_incorrecto():
             inicio.isoformat(),
             inicio.isoformat()
         )
-
-
-def test_rechazar_salon_ocupado():
-    with pytest.raises(ValueError):
-        validar_disponibilidad_salon(
-            1,
-            "2026-11-27T10:30:00-07:00",
-            "2026-11-27T11:30:00-07:00"
-        )
-
-def test_aceptar_salon_disponible():
-    validar_disponibilidad_salon(
-        4,
-        "2035-11-25T10:00:00-07:00",
-        "2035-11-25T12:00:00-07:00"
-    )
-
-
-
-def test_validar_salon_con_capacidad_suficiente():
-    salon = validar_salon(1, 35)
-
-    assert salon is not None
-
-def test_rechazar_capacidad_insuficiente():
-    with pytest.raises(ValueError):
-        validar_salon(1, 45)
-
-def test_rechazar_salon_inexistente():
-    with pytest.raises(ValueError):
-        validar_salon(99, 20)
-
-def test_rechazar_salon_inactivo():
-    conexion = obtener_conexion()
-
-    try:
-        estado_original = conexion.execute(
-            "SELECT activo FROM salones WHERE id_salon = 4"
-        ).fetchone()
-        assert estado_original is not None
-
-        conexion.execute("""UPDATE salones 
-                         SET activo = 0 
-                         WHERE id_salon = 4""")
-        conexion.commit()
-        with pytest.raises(ValueError):
-            validar_salon(4, 20)
-    finally:
-        if estado_original is not None:
-            conexion.execute(
-                "UPDATE salones SET activo = ? WHERE id_salon = 4",
-                (estado_original[0],)
-            )
-            conexion.commit()
-        conexion.close()

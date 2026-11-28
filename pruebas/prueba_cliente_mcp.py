@@ -17,10 +17,11 @@ async def test_conectar_servidor_mcp():
             "registrar_evento",
             "reservar_salon",
             "consultar_eventos",
+            "consultar_reservaciones",
             "modificar_evento",
             "cancelar_evento",
             "consultar_disponibilidad"
         ]
-        assert len(nombres_herramientas) == 7
+        assert len(nombres_herramientas) == 8
         for nombre in herramientas_esperadas:
             assert nombre in nombres_herramientas

@@ -1,0 +1,13 @@
+{
+  "mcp": {
+    "scheme": "http",
+    "host": "127.0.0.1",
+    "port": 8000,
+    "path": "/mcp"
+  },
+  "llm": {
+    "provider": "ollama",
+    "baseUrl": "http://localhost:11434",
+    "model": "qwen3:4b"
+  }
+}

@@ -1,21 +1,16 @@
-import asyncio
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from cliente.cliente_mcp import abrir_conexion
 from cliente.cliente_ollama import consultar_modelo
-
+from configuracion import mostrar_configuracion
 
 def obtener_fecha_actual():
     ahora = datetime.now(ZoneInfo("America/Mazatlan"))
     return ahora.strftime("%d/%m/%Y %H:%M")
 
-
 def convertir_herramientas(herramientas):
-
     herramientas_ollama = []
-
     for herramienta in herramientas:
-
         herramientas_ollama.append({
             "type": "function",
             "function": {
@@ -24,7 +19,6 @@ def convertir_herramientas(herramientas):
                 "parameters": herramienta.inputSchema
             }
         })
-
     return herramientas_ollama
 
 def iniciar_conversacion():
@@ -72,7 +66,6 @@ def iniciar_conversacion():
         - Mantén un tono amable y profesional.
         - No utilices emojis ni expresiones coloquiales.
                 
-        
         INSTRUCCIONES PARA CONSULTAR INFORMACIÓN:
         - Si el usuario pregunta por sus reservaciones, próximas reservaciones o reservaciones pendientes de realizarse, utiliza la herramienta consultar_reservaciones.
         - La herramienta consultar_reservaciones muestra únicamente las reservaciones activas cuya fecha y hora de inicio todavía no han pasado.
@@ -87,187 +80,126 @@ def iniciar_conversacion():
     ]
     return mensajes
 
-
-
 async def ejecutar_herramienta(sesion, llamada):
-    nombre = llamada.function.name
-    argumentos = llamada.function.arguments
-    try:
-        resultado = await sesion.call_tool(
-            nombre,
-            argumentos
-        )
-        # Verificar si MCP reportó un error
-        if resultado.isError:
-            print(f"\nError al ejecutar la herramienta: {nombre}")
-        return resultado
-    except Exception as error:
-        print(f"\nError de comunicación con MCP: {error}")
-        raise
+    """Hace la llamada MCP real que pidió el LLM."""
+    return await sesion.call_tool(
+        llamada.function.name,
+        llamada.function.arguments
+    )
 
-# procesae mensaje para regresarla a vue
+async def responder(sesion, herramientas, mensajes, mostrar=False):
+    """Ciclo completo para una consulta del usuario.
 
-async def procesar_mensaje(mensaje_usuario, mensajes):
+    Pregunta al LLM; mientras pida herramientas, las ejecuta por MCP,
+    agrega el resultado al historial como mensaje 'tool' y vuelve a
+    preguntar. Termina cuando el LLM responde sin tool_calls.
 
-    # Guardar la información de depuración de esta consulta
-    depuracion = []
+    Si mostrar=True imprime cada paso (modo consola). Devuelve el texto
+    final y la lista de llamadas hechas (modo API/Vue).
+    """
+    llamadas_hechas = []
 
-    # Agregar el mensaje del usuario al historial
-    mensajes.append({
-        "role": "user",
-        "content": mensaje_usuario
-    })
+    if mostrar:
+        print("\n[LLM] Enviando conversación y herramientas al modelo...")
+    respuesta = consultar_modelo(mensajes, herramientas)
 
-    async with abrir_conexion() as sesion:
-
-        # Obtener las herramientas MCP
-        respuesta_herramientas = await sesion.list_tools()
-        herramientas_mcp = respuesta_herramientas.tools
-
-        # Convertirlas al formato de Ollama
-        herramientas = convertir_herramientas(herramientas_mcp)
-
-        # Consultar a Qwen3
-        respuesta = consultar_modelo(mensajes, herramientas)
-
-        # Ejecutar las herramientas que solicite Qwen3
-        while respuesta.message.tool_calls:
-
-            # Guardar la respuesta de Qwen3
-            mensajes.append(respuesta.message)
-
-            for llamada in respuesta.message.tool_calls:
-
-                # Ejecutar la herramienta
-                resultado = await ejecutar_herramienta(
-                    sesion,
-                    llamada
-                )
-
-                # Obtener el contenido del resultado MCP
-                contenido = "\n".join(
-                    elemento.text
-                    for elemento in resultado.content
-                    if hasattr(elemento, "text")
-                )
-
-                # Registrar información de depuración
-                depuracion.append({
-                    "herramienta": llamada.function.name,
-                    "argumentos": llamada.function.arguments,
-                    "resultado": contenido,
-                    "estado": "error" if resultado.isError else "correcto"
-                })
-
-                if resultado.isError:
-                    contenido = (
-                        "ERROR: La herramienta no pudo completar "
-                        "la operación. No afirmes que fue exitosa. "
-                        "Detalle del sistema: " + contenido
-                    )
-                else:
-                    contenido = (
-                        "OPERACIÓN EJECUTADA CORRECTAMENTE.\n"
-                        + contenido
-                    )
-
-                mensajes.append({
-                    "role": "tool",
-                    "tool_name": llamada.function.name,
-                    "content": contenido
-                })
-
-            # Consultar nuevamente a Qwen3
-            respuesta = consultar_modelo(mensajes, herramientas)
-
-        # Guardar la respuesta final
+    while respuesta.message.tool_calls:
+        # Conservar el mensaje del LLM que contiene sus tool_calls
         mensajes.append(respuesta.message)
 
-    return respuesta.message.content or "", mensajes, depuracion
+        for llamada in respuesta.message.tool_calls:
+            nombre = llamada.function.name
+            argumentos = dict(llamada.function.arguments)
 
-async def conversar():
+            if mostrar:
+                print(f"[LLM] El modelo solicita la herramienta: {nombre}")
+
+            resultado = await ejecutar_herramienta(sesion, llamada)
+            contenido = "\n".join(
+                elemento.text
+                for elemento in resultado.content
+                if hasattr(elemento, "text")
+            )
+            estado = "error" if resultado.isError else "correcto"
+
+            llamadas_hechas.append({
+                "herramienta": nombre,
+                "argumentos": argumentos,
+                "resultado": contenido,
+                "estado": estado
+            })
+
+            if mostrar:
+                print("\n--- LLAMADA MCP ---")
+                print("Herramienta:", nombre)
+                print("Argumentos:", argumentos)
+                print("Estado:", estado)
+                print("Resultado MCP:", contenido)
+                print("-------------------\n")
+
+            # Indicarle al LLM si la operación funcionó o falló
+            if resultado.isError:
+                contenido = (
+                    "ERROR: La herramienta no pudo completar la operación. "
+                    "El sistema rechazó la solicitud. Informa al usuario "
+                    "del motivo exacto del error. No afirmes que la "
+                    "operación fue exitosa.\nDetalle devuelto por el "
+                    "sistema: " + contenido
+                )
+            else:
+                contenido = "OPERACIÓN EJECUTADA CORRECTAMENTE.\n" + contenido
+
+            mensajes.append({
+                "role": "tool",
+                "tool_name": nombre,
+                "content": contenido
+            })
+
+        if mostrar:
+            print("[LLM] Enviando el resultado de la herramienta al modelo...")
+        respuesta = consultar_modelo(mensajes, herramientas)
+
+    mensajes.append(respuesta.message)
+    return respuesta.message.content or "", llamadas_hechas
+
+
+async def procesar_mensaje(mensaje_usuario, mensajes):
+    """Atiende un mensaje desde la API web (Vue)."""
+    mensajes.append({"role": "user", "content": mensaje_usuario})
 
     async with abrir_conexion() as sesion:
-
-        # Obtener las herramientas MCP
-        respuesta_herramientas = await sesion.list_tools()
-        herramientas_mcp = respuesta_herramientas.tools
-
-        # Convertirlas al formato de Ollama
+        herramientas_mcp = (await sesion.list_tools()).tools
         herramientas = convertir_herramientas(herramientas_mcp)
+        texto, depuracion = await responder(sesion, herramientas, mensajes)
 
-        # Iniciar conversación
+    return texto, mensajes, depuracion
+
+
+async def conversar():
+    """Chat de consola."""
+    async with abrir_conexion() as sesion:
+        herramientas_mcp = (await sesion.list_tools()).tools
+        herramientas = convertir_herramientas(herramientas_mcp)
         mensajes = iniciar_conversacion()
+
+        mostrar_configuracion()
+        print("\nHerramientas MCP descubiertas:")
+        for herramienta in herramientas_mcp:
+            descripcion = (herramienta.description or "").strip()
+            resumen = descripcion.splitlines()[0] if descripcion else ""
+            print(f"- {herramienta.name}: {resumen}")
 
         print("\nAsistente académico iniciado.")
         print("Escribe 'salir' para terminar.\n")
 
         while True:
-
             mensaje_usuario = input("Tú: ")
-
             if mensaje_usuario.lower() == "salir":
                 print("\nConversación finalizada.")
                 break
 
-            mensajes.append({
-                "role": "user",
-                "content": mensaje_usuario
-            })
-
-            # Consultar a Qwen3
-            respuesta = consultar_modelo(mensajes, herramientas)
-
-            # Revisar si Qwen3 solicita herramientas
-            while respuesta.message.tool_calls:
-
-                # Guardar la respuesta de Qwen3
-                mensajes.append(respuesta.message)
-
-                for llamada in respuesta.message.tool_calls:
-
-                    # Ejecutar la herramienta solicitada
-                    resultado = await ejecutar_herramienta(
-                        sesion,
-                        llamada
-                    )
-                    print("\n--- DEPURACIÓN DE HERRAMIENTA ---")
-                    print("Herramienta ejecutada:", llamada.function.name)
-                    print("Argumentos:", llamada.function.arguments)
-                    print("Resultado MCP:", resultado)
-                    print("--------------------------------\n")
-
-                    # Obtener el contenido del resultado MCP
-                    contenido = "\n".join(
-                        elemento.text
-                        for elemento in resultado.content
-                        if hasattr(elemento, "text")
-                    )
-                    
-                    if resultado.isError:
-                        contenido = (
-                            "ERROR: La herramienta no pudo completar la operación. "
-                            "El sistema rechazó la solicitud. "
-                            "Informa al usuario del motivo exacto del error. "
-                            "No afirmes que la operación fue exitosa."
-                            "\nDetalle devuelto por el sistema: "
-                            + contenido
-                        )
-
-                    else:
-                        contenido = (
-                            "OPERACIÓN EJECUTADA CORRECTAMENTE.\n"
-                            + contenido
-                        )
-                    mensajes.append({
-                        "role": "tool",
-                        "tool_name": llamada.function.name,
-                        "content": contenido
-                    })
-                # Consultar nuevamente a Qwen3
-                respuesta = consultar_modelo(mensajes, herramientas)
-
-            # Mostrar la respuesta final
-            mensajes.append(respuesta.message)
-
-            print("\nAsistente:", respuesta.message.content)
+            mensajes.append({"role": "user", "content": mensaje_usuario})
+            texto, _ = await responder(
+                sesion, herramientas, mensajes, mostrar=True
+            )
+            print("\nAsistente:", texto)
