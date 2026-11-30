@@ -12,6 +12,8 @@ from cliente.conversacion import (
     iniciar_conversacion,
     procesar_mensaje
 )
+from cliente.cliente_mcp import abrir_conexion
+from configuracion import LLM_MODELO, LLM_URL_CHAT, MCP_URL
 
 # Crear la aplicación FastAPI
 app = FastAPI(
@@ -41,6 +43,37 @@ def inicio():
     return {
         "mensaje": "API del Asistente Académico funcionando."
     }
+
+
+# Configuración efectiva y herramientas descubiertas en el servidor MCP
+@app.get("/api/configuracion")
+async def consultar_configuracion():
+    datos = {
+        "modelo": LLM_MODELO,
+        "url_llm": LLM_URL_CHAT,
+        "url_mcp": MCP_URL,
+        "herramientas": []
+    }
+
+    try:
+        async with abrir_conexion() as sesion:
+            respuesta = await sesion.list_tools()
+
+        datos["herramientas"] = [
+            {
+                "nombre": herramienta.name,
+                "descripcion": " ".join(
+                    (herramienta.description or "").split()
+                )
+            }
+            for herramienta in respuesta.tools
+        ]
+    except Exception:
+        datos["error"] = "No se pudo conectar con el servidor MCP."
+
+    return datos
+
+
 # Consultar los salones registrados
 @app.get("/api/salones")
 def consultar_salones_api():

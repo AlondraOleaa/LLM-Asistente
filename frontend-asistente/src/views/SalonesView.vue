@@ -21,6 +21,7 @@
             <table>
                 <thead>
                     <tr>
+                        <th>ID</th>
                         <th>Nombre del salón</th>
                         <th>Ubicación</th>
                         <th>Capacidad</th>
@@ -31,12 +32,13 @@
 
                 <tbody>
                     <tr v-if="salonesFiltrados.length === 0">
-                        <td colspan="5" class="sin-resultados">
+                        <td colspan="6" class="sin-resultados">
                             No se encontraron salones.
                         </td>
                     </tr>
 
-                    <tr v-for="salon in salonesFiltrados" :key="salon.id">
+                    <tr v-for="salon in salonesFiltrados" :key="salon.id_salon">
+                        <td>{{ salon.id_salon }}</td>
                         <td><strong>{{ salon.nombre }}</strong></td>
                         <td>{{ salon.ubicacion }}</td>
                         <td>{{ salon.capacidad }} personas</td>

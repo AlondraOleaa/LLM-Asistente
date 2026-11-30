@@ -77,6 +77,33 @@
                 <span class="estado-conexion"></span>
             </div>
 
+            <details class="panel-config">
+                <summary>Configuración y herramientas MCP</summary>
+
+                <div class="panel-config-contenido">
+                    <p v-if="!configuracion" class="config-error">
+                        No se pudo consultar la configuración. Verifica que FastAPI esté funcionando.
+                    </p>
+
+                    <template v-else>
+                        <p><strong>Modelo local:</strong> {{ configuracion.modelo }}</p>
+                        <p><strong>API del LLM:</strong> {{ configuracion.url_llm }}</p>
+                        <p><strong>Servidor MCP:</strong> {{ configuracion.url_mcp }}</p>
+
+                        <p v-if="configuracion.error" class="config-error">
+                            {{ configuracion.error }}
+                        </p>
+
+                        <p v-else><strong>Herramientas MCP descubiertas:</strong></p>
+                        <ul v-if="!configuracion.error">
+                            <li v-for="herramienta in configuracion.herramientas" :key="herramienta.nombre">
+                                <strong>{{ herramienta.nombre }}</strong>: {{ herramienta.descripcion }}
+                            </li>
+                        </ul>
+                    </template>
+                </div>
+            </details>
+
             <div class="contenido-chat">
                 <div v-if="mensajes.length === 0" class="mensaje-asistente">
                     ¡Hola! Soy tu asistente académico. ¿En qué puedo ayudarte hoy?
@@ -151,6 +178,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { enviarMensaje as consultarAsistente } from '../servicios/chat'
 import { obtenerEventos } from '../servicios/eventos'
+import { obtenerConfiguracion } from '../servicios/configuracion'
 
 const hoy = new Date()
 
@@ -164,6 +192,7 @@ const mensajes = ref([])
 const conversacionId = ref(null)
 const depuracion = ref([])
 const cargando = ref(false)
+const configuracion = ref(null)
 
 function formatoFecha(fecha) {
     const anio = fecha.getFullYear()
@@ -240,9 +269,19 @@ function seleccionarDia(dia) {
     }
 }
 
-// Cargar eventos al abrir el calendario
+// Consultar la configuración efectiva y las herramientas MCP
+async function cargarConfiguracion() {
+    try {
+        configuracion.value = await obtenerConfiguracion()
+    } catch (error) {
+        configuracion.value = null
+    }
+}
+
+// Cargar eventos y configuración al abrir el calendario
 onMounted(() => {
     cargarEventos()
+    cargarConfiguracion()
 })
 
 async function enviarMensajeChat() {
@@ -472,6 +511,43 @@ async function enviarMensajeChat() {
     border-radius: 50%;
     background: #45ad78;
     margin-left: auto;
+}
+
+.panel-config {
+    border-bottom: 1px solid #edf0f4;
+    padding: 12px 22px;
+    font-size: 13px;
+    color: #455469;
+}
+
+.panel-config summary {
+    cursor: pointer;
+    color: #315b91;
+    font-weight: 600;
+}
+
+.panel-config-contenido {
+    max-height: 220px;
+    overflow-y: auto;
+    margin-top: 10px;
+}
+
+.panel-config-contenido p {
+    margin: 0 0 6px;
+}
+
+.panel-config-contenido ul {
+    margin: 0;
+    padding-left: 18px;
+}
+
+.panel-config-contenido li {
+    margin-bottom: 4px;
+    line-height: 1.4;
+}
+
+.config-error {
+    color: #b3402f;
 }
 
 .contenido-chat {

@@ -24,6 +24,7 @@
             <table>
                 <thead>
                     <tr>
+                        <th>ID</th>
                         <th>Evento</th>
                         <th>Responsable</th>
                         <th>Asistentes</th>
@@ -34,12 +35,13 @@
 
                 <tbody>
                     <tr v-if="eventosFiltrados.length === 0">
-                        <td colspan="5" class="sin-resultados">
+                        <td colspan="6" class="sin-resultados">
                             No se encontraron eventos.
                         </td>
                     </tr>
 
                     <tr v-for="evento in eventosFiltrados" :key="evento.id_evento">
+                        <td>{{ evento.id_evento }}</td>
                         <td>
                             <strong>{{ evento.nombre }}</strong>
                             <small>{{ formatearFecha(evento.fecha_inicio) }}</small>
